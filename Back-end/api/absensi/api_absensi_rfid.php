@@ -1,5 +1,6 @@
-
 <?php
+
+require_once __DIR__ . '/../../config/cors.php';
 
 ob_start();
 
@@ -45,7 +46,7 @@ $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $input = json_decode(file_get_contents('php://input'), true);
 
 $id_rfid = trim((string) (
-    $input['id_rfid'] ?? $_POST['id_rfid'] ?? ''
+    $input['id_rfid'] ?? $input['uid_rfid'] ?? $input['rfid'] ?? $_POST['id_rfid'] ?? ''
 ));
 
 if ($id_rfid === '') {
@@ -126,20 +127,21 @@ try {
     // -----------------------------------------------------
 
     $stmtProgram = $db->prepare("
-        SELECT program_id
-        FROM peserta_program
-        WHERE peserta_id = :peserta_id
-          AND status = 'Aktif'
-        ORDER BY program_id
+        SELECT pp.program_id, p.nama_program
+        FROM peserta_program pp
+        LEFT JOIN program p ON p.id = pp.program_id
+        WHERE pp.peserta_id = :peserta_id
+          AND pp.status = 'Aktif'
+        ORDER BY pp.program_id
     ");
 
     $stmtProgram->execute([
         ':peserta_id' => $peserta_id
     ]);
 
-    $programIds = $stmtProgram->fetchAll(PDO::FETCH_COLUMN);
+    $programRows = $stmtProgram->fetchAll(PDO::FETCH_ASSOC);
 
-    if (empty($programIds)) {
+    if (empty($programRows)) {
         $db->rollBack();
 
         responseJSON(
@@ -148,19 +150,20 @@ try {
         );
     }
 
+    $namaProgramGabungan = implode(', ', array_filter(array_unique(array_map(
+        static fn($row) => $row['nama_program'] ?? null,
+        $programRows
+    ))));
+
     $hasil = [];
 
     // =====================================================
     // 4. PROSES SETIAP PROGRAM
     // =====================================================
 
-    foreach ($programIds as $program_id) {
+    foreach ($programRows as $progRow) {
 
-        $program_id = (int) $program_id;
-
-        // -------------------------------------------------
-        // Cari absensi hari ini beserta status pengajuan
-        // -------------------------------------------------
+        $program_id = (int) $progRow['program_id'];
 
         $stmtExisting = $db->prepare("
             SELECT
@@ -288,7 +291,6 @@ try {
                 continue;
             }
 
-            // Jika terjadi konflik, ambil ulang record.
             $stmtExisting->execute($parameterExisting);
 
             $absen = $stmtExisting->fetch(PDO::FETCH_ASSOC);
@@ -313,20 +315,10 @@ try {
         $adaPengajuanMenunggu =
             (int) $absen['ada_pengajuan_menunggu'] === 1;
 
-        // -------------------------------------------------
-        // Jika status alpha sementara karena pengajuan
-        // yang masih menunggu, scan boleh mengubahnya hadir.
-        // -------------------------------------------------
-
         $alphaSementara =
             $status === 'alpha'
             && $absen['keterangan'] === 'Menunggu pengajuan izin'
             && $adaPengajuanMenunggu;
-
-        // -------------------------------------------------
-        // Status selain hadir atau alpha sementara
-        // tidak boleh ditimpa oleh scan RFID.
-        // -------------------------------------------------
 
         if ($status !== 'hadir' && !$alphaSementara) {
 
@@ -521,6 +513,8 @@ try {
 
     $db->commit();
 
+    $statusUtama = $hasil[0]['status'] ?? 'hadir';
+
     // =====================================================
     // 10. RESPONS
     // =====================================================
@@ -531,8 +525,11 @@ try {
         [
             'peserta_id' => $peserta_id,
             'nama' => $peserta['nama'],
-            'tanggal' => $tanggal,
+            'kelas' => $namaProgramGabungan !== '' ? $namaProgramGabungan : '-',
+            'jenis_scan' => ucfirst($jenisAbsen),
             'jenis_absen' => $jenisAbsen,
+            'status' => ucfirst($statusUtama),
+            'tanggal' => $tanggal,
             'hasil_absensi' => $hasil
         ]
     );

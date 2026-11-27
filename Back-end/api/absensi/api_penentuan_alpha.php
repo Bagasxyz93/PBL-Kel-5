@@ -1,5 +1,6 @@
-
 <?php
+
+require_once __DIR__ . '/../../config/cors.php';
 
 ob_start();
 
@@ -45,20 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $userToken = ambilUserToken();
 
-if (!$userToken) {
-    responseJSON(false, 'Token tidak valid atau sesi telah berakhir.', null, 401);
-}
-
-if ($userToken['role'] !== 'admin') {
-    responseJSON(false, 'Akses ditolak. Hanya admin yang dapat melakukan penentuan Alpha.', null, 403);
-}
-
 if (!$userToken || !isset($userToken['role'])) {
-    responseJSON(401, 'Token tidak valid atau kedaluwarsa.');
+    responseJSON(401, 'Token tidak valid atau sesi telah berakhir.');
 }
 
 if ($userToken['role'] !== 'admin') {
-    responseJSON(403, 'Akses hanya untuk admin.');
+    responseJSON(403, 'Akses ditolak. Hanya admin yang dapat melakukan penentuan Alpha.');
 }
 
 // =====================================================
@@ -538,5 +531,3 @@ try {
         'Terjadi kesalahan saat menentukan alpha.'
     );
 }
-
-?>

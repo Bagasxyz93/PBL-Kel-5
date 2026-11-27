@@ -12,6 +12,7 @@ $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 
 if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: {$origin}");
+    header('Access-Control-Allow-Credentials: true');
     header('Vary: Origin');
 } elseif (empty($origin)) {
     // Fallback saat diakses langsung (misalnya via curl atau origin kosong)
