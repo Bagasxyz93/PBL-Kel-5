@@ -2,9 +2,9 @@
 
 $host = "localhost";
 $port = "5432";
-$dbname = "pbl_kelompok5";
+$dbname = "pbl_5";
 $username = "postgres";
-$password = "Nera12345!";
+$password = "akutampan";
 
 try {
     $pdo = new PDO(
