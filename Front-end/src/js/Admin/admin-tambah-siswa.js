@@ -1,6 +1,5 @@
 import { API_BASE_URL } from "../api-config.js";
 
-
 function getAuthHeaders() {
     const token = sessionStorage.getItem("authToken");
 
@@ -38,14 +37,14 @@ export async function renderTambahSiswaView(
                     </div>
                     <div class="flex items-center gap-3">
                         <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Tambah Siswa Baru</h1>
-                        <span class="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold border border-indigo-100">Registrasi TA 2024/2025</span>
+                        <span class="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold border border-indigo-100">Registrasi Akun</span>
                     </div>
                     <p class="text-xs text-slate-500 mt-0.5">Lengkapi data registrasi siswa binaan untuk program kelas inkubasi teknologi & kewirausahaan.</p>
                 </div>
 
                 <div>
                     <button id="btnKembaliSiswa" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
-                        <span>&larr; Kembali ke Daftar</span>
+                        <span>← Kembali ke Daftar</span>
                     </button>
                 </div>
             </div>
@@ -146,13 +145,6 @@ export async function renderTambahSiswaView(
                                     <input type="password" id="confirmPasswordSiswa" required placeholder="Ketik ulang kata sandi" class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-4 text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition">
                                 </div>
                             </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Penetapan Mentor Pembimbing <span class="text-red-500">*</span></label>
-                                <select id="mentorPembimbing" class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-4 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition">
-                                    <option value="">Pilih program terlebih dahulu</option>
-                                </select>
-                            </div>
                         </div>
                     </div>
                 </form>
@@ -243,60 +235,6 @@ export async function renderTambahSiswaView(
         }
     }
 
-    // Memuat mentor berdasarkan program
-    async function loadMentorSiswa(programId) {
-        const selectMentor = document.getElementById("mentorPembimbing");
-
-        selectMentor.innerHTML = `
-            <option value="">Memuat mentor...</option>
-        `;
-
-        if (!programId) {
-            selectMentor.innerHTML = `
-                <option value="">Pilih program terlebih dahulu</option>
-            `;
-            return;
-        }
-
-        try {
-            const response = await fetch(
-                `${API_BASE_URL}/api/admin/api_mentor_program.php?program_id=${programId}`,
-                {
-                    headers: getAuthHeaders()
-                }
-            );
-
-            const result = await response.json();
-
-            if (!result.success) {
-                throw new Error(result.message);
-            }
-
-            if (result.data.length === 0) {
-                selectMentor.innerHTML = `
-                    <option value="">Belum ada mentor untuk program ini</option>
-                `;
-                return;
-            }
-
-            selectMentor.innerHTML = `
-                <option value="">Pilih Mentor Pendamping</option>
-                ${result.data.map(mentor => `
-                    <option value="${mentor.id}">
-                        ${mentor.nama}
-                    </option>
-                `).join("")}
-            `;
-
-        } catch (error) {
-            console.error("Gagal memuat mentor:", error);
-
-            selectMentor.innerHTML = `
-                <option value="">Gagal memuat mentor</option>
-            `;
-        }
-    }
-
     await loadProgramSiswa();
 
     // Mengisi data jika mode edit
@@ -339,13 +277,7 @@ export async function renderTambahSiswaView(
         mainContainer.querySelector(
             'button[form="formTambahSiswa"]'
         ).textContent = "Simpan Perubahan";
-
-        await loadMentorSiswa(siswaEdit.program_id);
     }
-
-    document.getElementById("programSiswa").addEventListener("change", function () {
-        loadMentorSiswa(this.value);
-    });
 
     const handleKembali = () => {
         onKembali();

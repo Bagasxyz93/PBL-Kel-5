@@ -8,6 +8,13 @@ const eyeIcon = document.getElementById("eyeIcon");
 const formMessage = document.getElementById("formMessage");
 const forgotPassword = document.getElementById("forgotPassword");
 
+const forgotPasswordModal = document.getElementById("forgotPasswordModal");
+const closeForgotModal = document.getElementById("closeForgotModal");
+const okForgotModal = document.getElementById("okForgotModal");
+const copyForgotIdentity = document.getElementById("copyForgotIdentity");
+const forgotIdentityPreview = document.getElementById("forgotIdentityPreview");
+const forgotIdentityText = document.getElementById("forgotIdentityText");
+
 // Hubungkan form login ke backend PHP
 loginForm.action = `${API_BASE_URL}/auth/login_process.php`;
 loginForm.method = "POST";
@@ -80,6 +87,66 @@ togglePassword.addEventListener("click", () => {
             <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/>
             <circle cx="12" cy="12" r="2.5"/>
         `;
+});
+
+// Buka & tutup modal Lupa Password
+function openForgotModal() {
+    if (!forgotPasswordModal) return;
+    hideMessage();
+
+    const currentIdentity = identityInput.value.trim();
+    if (currentIdentity) {
+        forgotIdentityText.textContent = currentIdentity;
+        forgotIdentityPreview.classList.remove("hidden");
+        copyForgotIdentity.classList.remove("hidden");
+    } else {
+        forgotIdentityText.textContent = "";
+        forgotIdentityPreview.classList.add("hidden");
+        copyForgotIdentity.classList.add("hidden");
+    }
+
+    forgotPasswordModal.classList.remove("hidden");
+    forgotPasswordModal.classList.add("flex");
+}
+
+function closeForgotPasswordModal() {
+    if (!forgotPasswordModal) return;
+    forgotPasswordModal.classList.add("hidden");
+    forgotPasswordModal.classList.remove("flex");
+}
+
+forgotPassword?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openForgotModal();
+});
+
+closeForgotModal?.addEventListener("click", closeForgotPasswordModal);
+okForgotModal?.addEventListener("click", closeForgotPasswordModal);
+
+forgotPasswordModal?.addEventListener("click", (e) => {
+    if (e.target === forgotPasswordModal) {
+        closeForgotPasswordModal();
+    }
+});
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && forgotPasswordModal && !forgotPasswordModal.classList.contains("hidden")) {
+        closeForgotPasswordModal();
+    }
+});
+
+copyForgotIdentity?.addEventListener("click", async () => {
+    const val = identityInput.value.trim();
+    if (!val) return;
+
+    try {
+        await navigator.clipboard.writeText(val);
+        showMessage("Identitas disalin. Sampaikan ke Admin untuk mereset password akunmu.", "info");
+    } catch {
+        showMessage(`Sampaikan identitas ini ke Admin untuk reset password: ${val}`, "info");
+    } finally {
+        closeForgotPasswordModal();
+    }
 });
 
 // Menampilkan pesan kesalahan login dari backend

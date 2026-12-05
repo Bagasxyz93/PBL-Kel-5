@@ -1,23 +1,18 @@
 <?php
 
-require_once '../config/koneksi.php';
-require_once '../config/tab_auth.php';
+require_once __DIR__ . '/../config/cors.php';
+require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/tab_auth.php';
 
-$allowedOrigins = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:8000',
-    'http://127.0.0.1:8000',
-    'http://localhost',
-    'http://127.0.0.1',
-    'http://100.122.72.0',
-];
+$origins = (!empty($allowedOrigins) && is_array($allowedOrigins))
+    ? $allowedOrigins
+    : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
 $frontendUrl = '';
 
 if (!empty($_SERVER['HTTP_ORIGIN'])) {
     $origin = rtrim($_SERVER['HTTP_ORIGIN'], '/');
-    if (in_array($origin, $allowedOrigins, true)) {
+    if (in_array($origin, $origins, true)) {
         $frontendUrl = $origin;
     }
 }
@@ -27,7 +22,7 @@ if ($frontendUrl === '' && !empty($_SERVER['HTTP_REFERER'])) {
     if (!empty($parsed['scheme']) && !empty($parsed['host'])) {
         $refererOrigin = $parsed['scheme'] . '://' . $parsed['host']
             . (!empty($parsed['port']) ? ':' . $parsed['port'] : '');
-        if (in_array($refererOrigin, $allowedOrigins, true)) {
+        if (in_array($refererOrigin, $origins, true)) {
             $frontendUrl = $refererOrigin;
         }
     }
@@ -35,9 +30,9 @@ if ($frontendUrl === '' && !empty($_SERVER['HTTP_REFERER'])) {
 
 if ($frontendUrl === '') {
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? '100.122.72.0';
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost:5173';
     $fallbackUrl = $scheme . '://' . $host;
-    $frontendUrl = in_array($fallbackUrl, $allowedOrigins, true) ? $fallbackUrl : 'http://100.122.72.0';
+    $frontendUrl = in_array($fallbackUrl, $origins, true) ? $fallbackUrl : $origins[0];
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -105,5 +100,3 @@ try {
     error_log($e->getMessage());
     die("Terjadi kesalahan database.");
 }
-
-?>

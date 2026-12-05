@@ -1,6 +1,5 @@
 import { API_BASE_URL } from "../api-config.js";
-
-
+import { openResetPasswordModal } from "./reset-password-admin.js";
 import { initAdminTambahMentor } from "./admin-tambah-mentor.js";
 
 let dataMentor = [];
@@ -224,9 +223,9 @@ async function initAdminMentor() {
             <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 bg-white">
                 <span id="infoHalaman">Menampilkan data mentor aktif</span>
                 <div class="flex items-center gap-1.5" id="paginationContainer">
-                    <button class="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-400 hover:bg-slate-50">&lt;</button>
+                    <button class="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-400 hover:bg-slate-50"><</button>
                     <button class="w-8 h-8 rounded-lg flex items-center justify-center bg-indigo-600 text-white font-bold shadow-sm shadow-indigo-600/20">1</button>
-                    <button class="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 hover:bg-slate-50">&gt;</button>
+                    <button class="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 hover:bg-slate-50">></button>
                 </div>
             </div>
         </div>
@@ -365,6 +364,10 @@ async function initAdminMentor() {
 
                     <td class="py-4 px-6 text-right">
                         <div class="flex items-center justify-end gap-2">
+                            <button title="Reset Password" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition action-reset-password" data-id="${mentor.id}" data-nama="${mentor.nama}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                            </button>
+
                             <button title="Edit" class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition action-edit" data-id="${mentor.id}">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 0 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                             </button>
@@ -412,9 +415,21 @@ async function initAdminMentor() {
         });
     }
 
-    // Event tombol Edit dan Hapus Mentor
+    // Event tombol Reset Password, Edit, dan Hapus Mentor
     if (tabelMentorBody) {
         tabelMentorBody.addEventListener("click", async (e) => {
+
+            // Tombol Reset Password
+            const tombolReset = e.target.closest(".action-reset-password");
+
+            if (tombolReset) {
+                await openResetPasswordModal({
+                    userId: tombolReset.dataset.id,
+                    userName: tombolReset.dataset.nama || "mentor ini",
+                    roleLabel: "Mentor"
+                });
+                return;
+            }
 
             // Tombol Edit
             const tombolEdit = e.target.closest(".action-edit");

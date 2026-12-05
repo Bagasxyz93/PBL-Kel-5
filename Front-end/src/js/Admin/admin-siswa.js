@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../api-config.js";
-
+import { openResetPasswordModal } from "./reset-password-admin.js";
 
 import {
     renderTambahSiswaView,
@@ -274,6 +274,12 @@ export async function initAdminSiswa() {
 
                     <td class="py-4 px-6 text-right">
                         <div class="flex items-center justify-end gap-2">
+                            <button title="Reset Password" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition action-reset-password" data-id="${siswa.id}" data-nama="${siswa.nama}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                                </svg>
+                            </button>
+
                             <button title="Edit" class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition action-edit" data-id="${siswa.id}">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                     <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5"/>
@@ -310,7 +316,7 @@ export async function initAdminSiswa() {
             <button class="pagination-btn w-8 h-8 rounded-lg border border-slate-200"
                 data-page="${currentPage - 1}"
                 ${currentPage === 1 ? "disabled" : ""}>
-                &lt;
+                <
             </button>
         `;
 
@@ -330,7 +336,7 @@ export async function initAdminSiswa() {
             <button class="pagination-btn w-8 h-8 rounded-lg border border-slate-200"
                 data-page="${currentPage + 1}"
                 ${currentPage === totalPages ? "disabled" : ""}>
-                &gt;
+                >
             </button>
         `;
 
@@ -376,12 +382,22 @@ export async function initAdminSiswa() {
     }
 
     // ==================================================
-    // EVENT EDIT DAN HAPUS
+    // EVENT RESET PASSWORD, EDIT DAN HAPUS
     // ==================================================
 
     tabelSiswaBody.addEventListener("click", async (e) => {
+        const tombolReset = e.target.closest(".action-reset-password");
         const tombolEdit = e.target.closest(".action-edit");
         const tombolHapus = e.target.closest(".action-delete");
+
+        if (tombolReset) {
+            await openResetPasswordModal({
+                userId: tombolReset.dataset.id,
+                userName: tombolReset.dataset.nama || "siswa ini",
+                roleLabel: "Siswa"
+            });
+            return;
+        }
 
         if (tombolEdit) {
             const siswaId = tombolEdit.dataset.id;
