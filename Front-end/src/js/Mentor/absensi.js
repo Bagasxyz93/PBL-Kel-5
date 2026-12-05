@@ -808,39 +808,35 @@ export function initMentorAbsensi() {
         });
     }
 
-
-    /* =====================================================
-       MODAL CETAK REKAP ABSENSI
-    ===================================================== */
-
+    
+    
     function buatModalCetak() {
+    
         let modal = document.getElementById(
             'modal-pilih-tanggal-absensi'
         );
-
+    
         if (modal) return modal;
-
+    
         modal = document.createElement('div');
-
         modal.id = 'modal-pilih-tanggal-absensi';
-
+    
         modal.className =
             'fixed inset-0 z-[100] hidden items-center justify-center bg-slate-900/50 p-4';
-
+    
         modal.innerHTML = `
             <div class="bg-white w-full max-w-md rounded-2xl shadow-xl p-6">
-
+    
                 <div class="flex items-center justify-between mb-5">
                     <div>
                         <h2 class="text-lg font-extrabold text-slate-900">
                             Cetak Rekap Absensi
                         </h2>
-
                         <p class="text-xs text-slate-500 mt-1">
-                            Pilih tanggal rekap yang ingin dicetak.
+                            Pilih program dan tanggal absensi.
                         </p>
                     </div>
-
+    
                     <button
                         type="button"
                         id="btn-tutup-modal-cetak-absensi"
@@ -848,14 +844,28 @@ export function initMentorAbsensi() {
                         &times;
                     </button>
                 </div>
-
+    
+                <div class="mb-5">
+                    <label
+                        for="select-program-cetak-absensi"
+                        class="block text-xs font-semibold text-slate-700 mb-2">
+                        Pilih Program
+                    </label>
+    
+                    <select
+                        id="select-program-cetak-absensi"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:outline-none focus:border-[#00b09b]">
+                        <option value="">Memuat program...</option>
+                    </select>
+                </div>
+    
                 <div class="mb-5">
                     <label
                         for="input-tanggal-cetak-absensi"
                         class="block text-xs font-semibold text-slate-700 mb-2">
-                        Tanggal Absensi
+                        Pilih Tanggal
                     </label>
-
+    
                     <input
                         type="date"
                         id="input-tanggal-cetak-absensi"
@@ -863,7 +873,7 @@ export function initMentorAbsensi() {
                         value="${tanggalHariIni()}"
                         class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:outline-none focus:border-[#00b09b]">
                 </div>
-
+    
                 <div class="flex justify-end gap-3">
                     <button
                         type="button"
@@ -871,337 +881,354 @@ export function initMentorAbsensi() {
                         class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50">
                         Batal
                     </button>
-
+    
                     <button
                         type="button"
                         id="btn-buat-pdf-absensi"
-                        class="px-4 py-2.5 rounded-xl bg-[#00b09b] hover:bg-[#009b88] text-white text-xs font-semibold">
+                        disabled
+                        class="px-4 py-2.5 rounded-xl bg-[#00b09b] hover:bg-[#009b88] text-white text-xs font-semibold disabled:opacity-50">
                         Buat PDF
                     </button>
                 </div>
-
+    
             </div>
         `;
-
+    
         document.body.appendChild(modal);
-
+    
+        const selectProgram = document.getElementById(
+            'select-program-cetak-absensi'
+        );
+    
+        const inputTanggal = document.getElementById(
+            'input-tanggal-cetak-absensi'
+        );
+    
+        const tombol = document.getElementById(
+            'btn-buat-pdf-absensi'
+        );
+    
         const tutupModal = () => {
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         };
-
+    
         document.getElementById(
             'btn-tutup-modal-cetak-absensi'
         ).addEventListener('click', tutupModal);
-
+    
         document.getElementById(
             'btn-batal-cetak-absensi'
         ).addEventListener('click', tutupModal);
-
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) {
+    
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) {
                 tutupModal();
             }
         });
-
-        document.getElementById(
-            'btn-buat-pdf-absensi'
-        ).addEventListener('click', async () => {
-            const inputTanggal = document.getElementById(
-                'input-tanggal-cetak-absensi'
-            );
-
+    
+        // Memuat program milik mentor
+        async function muatProgramExport() {
+            try {
+                const result = await ambilDataAPI(
+                    `${API_URL}?aksi=program_export`
+                );
+            
+                selectProgram.innerHTML = '';
+            
+                const optionAwal = document.createElement('option');
+                optionAwal.value = '';
+                optionAwal.textContent = '-- Pilih Program --';
+                selectProgram.appendChild(optionAwal);
+            
+                if (!result.data || result.data.length === 0) {
+                    optionAwal.textContent = 'Tidak ada program tersedia';
+                    tombol.disabled = true;
+                    return;
+                }
+            
+                result.data.forEach((program) => {
+                    const option = document.createElement('option');
+                    option.value = program.program_id;
+                    option.textContent = program.nama_program;
+                    selectProgram.appendChild(option);
+                });
+            
+                tombol.disabled = false;
+            
+            } catch (error) {
+                console.error('Gagal memuat program export:', error);
+            
+                selectProgram.innerHTML = `
+                    <option value="">Gagal memuat program</option>
+                `;
+            
+                tombol.disabled = true;
+                alert(error.message);
+            }
+        }
+    
+        // Generate PDF
+        tombol.addEventListener('click', async () => {
+        
+            const programId = selectProgram.value;
             const tanggal = inputTanggal.value;
-
-            if (!tanggal) {
-                alert('Silakan pilih tanggal terlebih dahulu.');
+        
+            if (!programId) {
+                alert('Silakan pilih program terlebih dahulu.');
                 return;
             }
-
+        
+            if (!tanggal) {
+                alert('Silakan pilih tanggal absensi.');
+                return;
+            }
+        
             if (tanggal > tanggalHariIni()) {
                 alert('Tanggal tidak boleh melebihi hari ini.');
                 return;
             }
-
-            const tombol = document.getElementById(
-                'btn-buat-pdf-absensi'
-            );
-
+        
             tombol.disabled = true;
             tombol.textContent = 'Memproses...';
-
+        
             try {
-                await cetakRekapPDF(tanggal);
+                await cetakRekapPDF(programId, tanggal);
                 tutupModal();
-
+            
             } catch (error) {
                 console.error('Gagal membuat PDF:', error);
                 alert(error.message);
-
+            
             } finally {
                 tombol.disabled = false;
                 tombol.textContent = 'Buat PDF';
             }
         });
-
+    
+        muatProgramExport();
+    
         return modal;
     }
 
-
+ 
     // Event tombol Cetak Rekap
-    const btnCetakRekap = document.getElementById(
-        'btn-cetak-rekap'
-    );
+    const btnCetakRekap = document.getElementById('btn-cetak-rekap');
 
     if (btnCetakRekap) {
         btnCetakRekap.addEventListener('click', () => {
+
             const modal = buatModalCetak();
 
             const inputTanggal = document.getElementById(
                 'input-tanggal-cetak-absensi'
             );
 
-            inputTanggal.value = tanggalHariIni();
-            inputTanggal.max = tanggalHariIni();
+            if (inputTanggal) {
+                inputTanggal.value = tanggalHariIni();
+                inputTanggal.max = tanggalHariIni();
+            }
 
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         });
     }
-
-
+    
     /* =====================================================
        MEMBUAT PDF REKAP ABSENSI
     ===================================================== */
-
-    async function cetakRekapPDF(tanggal) {
+    // Event tombol Cetak Rekap
+    
+    async function cetakRekapPDF(programId, tanggal) {
+    
         if (!window.jspdf || !window.jspdf.jsPDF) {
             throw new Error(
                 'Library jsPDF belum berhasil dimuat. Periksa koneksi internet.'
             );
         }
-
+    
         const { jsPDF } = window.jspdf;
-
-        // Ambil data berdasarkan tanggal
+    
+        // Mengambil data berdasarkan satu program dan satu tanggal
         const result = await ambilDataAPI(
-            `${API_URL}?aksi=cetak&tanggal=${encodeURIComponent(tanggal)}`
+            `${API_URL}?aksi=cetak` +
+            `&program_id=${encodeURIComponent(programId)}` +
+            `&tanggal=${encodeURIComponent(tanggal)}`
         );
-
-        const data = result.data || [];
+    
+        const program = result.data?.[0];
+    
+        if (!program) {
+            throw new Error('Data rekap absensi tidak ditemukan.');
+        }
+    
         const statistik = result.statistik || {};
-
+        const daftarPeserta = program.peserta || [];
+    
         const doc = new jsPDF({
             orientation: 'landscape',
             unit: 'mm',
             format: 'a4'
         });
-
+    
         const lebarHalaman = doc.internal.pageSize.getWidth();
-
-        // Judul laporan
+    
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(16);
-
+    
         doc.text(
             'REKAPITULASI ABSENSI SISWA',
             lebarHalaman / 2,
             18,
             { align: 'center' }
         );
-
+    
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-
+    
         doc.text(
             'SISTEM INFORMASI INKUBASI (SI-IN)',
             lebarHalaman / 2,
             25,
             { align: 'center' }
         );
-
-        // Garis pembatas
+    
         doc.setLineWidth(0.5);
         doc.line(14, 30, lebarHalaman - 14, 30);
-
+    
         // Identitas laporan
         doc.setFontSize(10);
-
+    
         doc.text(
             `Nama Mentor : ${result.mentor || '-'}`,
             14,
             38
         );
-
+    
         doc.text(
-            `Tanggal : ${formatTanggalIndonesia(result.tanggal || tanggal)}`,
+            `Program : ${result.nama_program || program.nama_program || '-'}`,
             14,
             44
         );
-
+    
+        doc.text(
+            `Tanggal : ${formatTanggalIndonesia(tanggal)}`,
+            14,
+            50
+        );
+    
         // Ringkasan statistik
         const ringkasan = [
-            ['Total Peserta', statistik.total_peserta ?? 0],
+            ['Total Peserta', statistik.total_peserta ?? daftarPeserta.length],
             ['Hadir', statistik.hadir ?? 0],
             ['Izin', statistik.izin ?? 0],
             ['Sakit', statistik.sakit ?? 0],
             ['Alpha', statistik.alpha ?? 0],
             ['Belum Ada', statistik.belum_ada ?? 0]
         ];
-
+    
         doc.autoTable({
-            startY: 51,
-
-            head: [[
-                'Ringkasan Absensi',
-                'Jumlah'
-            ]],
-
+            startY: 56,
+            head: [['Ringkasan Absensi', 'Jumlah']],
             body: ringkasan,
-
             theme: 'grid',
-
             styles: {
                 font: 'helvetica',
                 fontSize: 9,
                 cellPadding: 2.5
             },
-
             headStyles: {
                 fillColor: [0, 176, 155],
                 textColor: 255,
                 fontStyle: 'bold'
             },
-
             tableWidth: 85,
-
             margin: {
                 left: 14,
                 right: 14
             }
         });
-
+    
         let posisiY = doc.lastAutoTable.finalY + 10;
-
-        // Data setiap program
-        if (data.length === 0) {
-            doc.setFontSize(10);
-
-            doc.text(
-                'Tidak ada data peserta untuk tanggal tersebut.',
-                14,
-                posisiY
-            );
-
-        } else {
-            data.forEach((program, index) => {
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(11);
-
-                doc.text(
-                    `Program ${index + 1}: ${program.nama_program || '-'}`,
-                    14,
-                    posisiY
-                );
-
-                posisiY += 4;
-
-                const daftarPeserta = Array.isArray(program.peserta)
-                    ? program.peserta
-                    : [];
-
-                const isiTabel = daftarPeserta.map((peserta, nomor) => [
-                    nomor + 1,
-                    peserta.nama || '-',
-                    peserta.nisn || '-',
-                    peserta.jam_masuk || '-',
-                    peserta.jam_keluar || '-',
-                    peserta.status || 'Belum ada',
-                    peserta.keterangan || '-'
-                ]);
-
-                doc.autoTable({
-                    startY: posisiY,
-
-                    head: [[
-                        'No',
-                        'Nama Siswa',
-                        'NISN',
-                        'Jam Masuk',
-                        'Jam Keluar',
-                        'Status',
-                        'Keterangan'
-                    ]],
-
-                    body: isiTabel,
-
-                    theme: 'grid',
-
-                    styles: {
-                        font: 'helvetica',
-                        fontSize: 8,
-                        cellPadding: 2.5,
-                        overflow: 'linebreak'
-                    },
-
-                    headStyles: {
-                        fillColor: [0, 176, 155],
-                        textColor: 255,
-                        fontStyle: 'bold'
-                    },
-
-                    columnStyles: {
-                        0: { cellWidth: 10 },
-                        1: { cellWidth: 55 },
-                        2: { cellWidth: 35 },
-                        3: { cellWidth: 27 },
-                        4: { cellWidth: 27 },
-                        5: { cellWidth: 28 },
-                        6: { cellWidth: 'auto' }
-                    },
-
-                    margin: {
-                        left: 14,
-                        right: 14
-                    }
-                });
-
-                posisiY = doc.lastAutoTable.finalY + 5;
-
-                // Ringkasan per program
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(8);
-
-                doc.text(
-                    `Total: ${program.total_peserta ?? 0} | ` +
-                    `Hadir: ${program.hadir ?? 0} | ` +
-                    `Izin: ${program.izin ?? 0} | ` +
-                    `Sakit: ${program.sakit ?? 0} | ` +
-                    `Alpha: ${program.alpha ?? 0} | ` +
-                    `Belum Ada: ${program.belum_ada ?? 0}`,
-                    14,
-                    posisiY
-                );
-
-                posisiY += 10;
-            });
-        }
-
+    
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+    
+        doc.text(
+            `Daftar Absensi - ${result.nama_program || program.nama_program || '-'}`,
+            14,
+            posisiY
+        );
+    
+        posisiY += 4;
+    
+        const isiTabel = daftarPeserta.map((peserta, index) => [
+            index + 1,
+            formatTanggalIndonesia(tanggal),
+            peserta.nama || '-',
+            peserta.nisn || '-',
+            peserta.jam_masuk || '-',
+            peserta.jam_keluar || '-',
+            peserta.status || 'Belum ada',
+            peserta.keterangan || '-'
+        ]);
+    
+        doc.autoTable({
+            startY: posisiY,
+            head: [[
+                'No',
+                'Tanggal',
+                'Nama Siswa',
+                'NISN',
+                'Jam Masuk',
+                'Jam Keluar',
+                'Status',
+                'Keterangan'
+            ]],
+            body: isiTabel,
+            theme: 'grid',
+            styles: {
+                font: 'helvetica',
+                fontSize: 8,
+                cellPadding: 2.5,
+                overflow: 'linebreak'
+            },
+            headStyles: {
+                fillColor: [0, 176, 155],
+                textColor: 255,
+                fontStyle: 'bold'
+            },
+            columnStyles: {
+                0: { cellWidth: 10 },
+                1: { cellWidth: 28 },
+                2: { cellWidth: 45 },
+                3: { cellWidth: 30 },
+                4: { cellWidth: 25 },
+                5: { cellWidth: 25 },
+                6: { cellWidth: 25 },
+                7: { cellWidth: 'auto' }
+            },
+            margin: {
+                left: 14,
+                right: 14
+            }
+        });
+    
         // Nomor halaman dan tanggal cetak
         const jumlahHalaman = doc.internal.getNumberOfPages();
-
+    
         for (let halaman = 1; halaman <= jumlahHalaman; halaman++) {
             doc.setPage(halaman);
-
+        
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
-
+        
             doc.text(
                 `Dicetak pada: ${new Date().toLocaleString('id-ID')}`,
                 14,
                 doc.internal.pageSize.getHeight() - 8
             );
-
+        
             doc.text(
                 `Halaman ${halaman} dari ${jumlahHalaman}`,
                 lebarHalaman - 14,
@@ -1209,12 +1236,15 @@ export function initMentorAbsensi() {
                 { align: 'right' }
             );
         }
-
-        // Simpan PDF
-        const namaFile = `Rekap-Absensi-${tanggal}.pdf`;
-
-        doc.save(namaFile);
-
+    
+        const namaProgram = String(
+            result.nama_program || program.nama_program || 'Program'
+        ).replace(/[^a-zA-Z0-9_-]/g, '-');
+    
+        doc.save(
+            `Rekap-Absensi-${namaProgram}-${tanggal}.pdf`
+        );
+    
         console.log('PDF rekap absensi berhasil dibuat.');
     }
 
