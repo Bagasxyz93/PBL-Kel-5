@@ -86,6 +86,44 @@ try {
 
 
     /* =====================================================
+       0. DAFTAR PROGRAM MILIK MENTOR UNTUK EXPORT
+    ===================================================== */
+    
+    if ($aksi === 'program_export') {
+    
+        $sqlProgram = "
+            SELECT DISTINCT
+                p.id AS program_id,
+                p.nama_program
+    
+            FROM mentor_program mp
+    
+            JOIN program p
+                ON p.id = mp.program_id
+    
+            WHERE mp.mentor_id = :mentor_id
+    
+            ORDER BY p.nama_program ASC
+        ";
+    
+        $stmtProgram = $pdo->prepare($sqlProgram);
+    
+        $stmtProgram->execute([
+            ':mentor_id' => $mentorId
+        ]);
+    
+        $program = $stmtProgram->fetchAll(PDO::FETCH_ASSOC);
+    
+        echo json_encode([
+            'success' => true,
+            'data' => $program
+        ], JSON_UNESCAPED_UNICODE);
+    
+        exit;
+    }
+
+
+    /* =====================================================
        1. REKAP ABSENSI PESERTA BERDASARKAN TANGGAL
     ===================================================== */
 
@@ -378,7 +416,7 @@ try {
         }
 
 
-        // Riwayat 5 hari sebelum hari ini
+        // Riwayat 5 hari sebelum hari ini (SABTU MINGGU TIDAK DIHITUNG)
 
         $sqlRiwayat = "
             SELECT
@@ -502,7 +540,7 @@ try {
         $hariIniDB = $stmtHariIni->fetch(PDO::FETCH_ASSOC);
 
 
-        // Statistik kehadiran bulanan
+        // Statistik kehadiran bulanan (SABTU MINGGU TIDAK DIHITUNG)
 
         $sqlStatistik = "
             SELECT
@@ -614,28 +652,109 @@ try {
     }
 
 
+    
+    
     /* =====================================================
-       3. REKAP ABSENSI BERDASARKAN TANGGAL UNTUK PDF
+       3. REKAP ABSENSI BERDASARKAN PROGRAM DAN SATU TANGGAL
+       UNTUK PDF
     ===================================================== */
-
+    
     if ($aksi === 'cetak') {
-
+    
+        $programId = $_GET['program_id'] ?? '';
         $tanggal = $_GET['tanggal'] ?? '';
-
-        $date = DateTime::createFromFormat('!Y-m-d', $tanggal);
-
-        if (!$date || $date->format('Y-m-d') !== $tanggal) {
-
+    
+        // Validasi ID program
+        if (
+            $programId === '' ||
+            !ctype_digit((string) $programId) ||
+            (int) $programId <= 0
+        ) {
             http_response_code(400);
-
+    
+            echo json_encode([
+                'success' => false,
+                'message' => 'Program tidak valid.'
+            ]);
+    
+            exit;
+        }
+    
+        // Validasi tanggal
+        $date = DateTime::createFromFormat('!Y-m-d', $tanggal);
+    
+        if (
+            !$date ||
+            $date->format('Y-m-d') !== $tanggal
+        ) {
+            http_response_code(400);
+    
             echo json_encode([
                 'success' => false,
                 'message' => 'Format tanggal tidak valid.'
             ]);
-
+    
             exit;
         }
-
+    
+        // Tanggal tidak boleh melebihi hari ini
+        $zonaWaktu = new DateTimeZone('Asia/Jakarta');
+    
+        $hariIni = new DateTimeImmutable(
+            'now',
+            $zonaWaktu
+        );
+    
+        $tanggalHariIni = $hariIni->format('Y-m-d');
+    
+        if ($tanggal > $tanggalHariIni) {
+            http_response_code(400);
+    
+            echo json_encode([
+                'success' => false,
+                'message' => 'Tanggal tidak boleh melebihi hari ini.'
+            ]);
+    
+            exit;
+        }
+    
+        // Memastikan program merupakan program milik mentor
+        $sqlProgram = "
+            SELECT
+                p.id,
+                p.nama_program
+    
+            FROM mentor_program mp
+    
+            JOIN program p
+                ON p.id = mp.program_id
+    
+            WHERE mp.mentor_id = :mentor_id
+              AND p.id = :program_id
+    
+            LIMIT 1
+        ";
+    
+        $stmtProgram = $pdo->prepare($sqlProgram);
+    
+        $stmtProgram->execute([
+            ':mentor_id' => $mentorId,
+            ':program_id' => (int) $programId
+        ]);
+    
+        $program = $stmtProgram->fetch(PDO::FETCH_ASSOC);
+    
+        if (!$program) {
+            http_response_code(403);
+    
+            echo json_encode([
+                'success' => false,
+                'message' => 'Program bukan tanggung jawab mentor ini.'
+            ]);
+    
+            exit;
+        }
+    
         // Mengambil nama mentor
         $sqlMentor = "
             SELECT nama
@@ -643,67 +762,70 @@ try {
             WHERE id = :mentor_id
             LIMIT 1
         ";
-
+    
         $stmtMentor = $pdo->prepare($sqlMentor);
-
+    
         $stmtMentor->execute([
             ':mentor_id' => $mentorId
         ]);
-
+    
         $mentor = $stmtMentor->fetchColumn();
-
-
-        // Mengambil seluruh peserta aktif dan absensi sesuai tanggal
+    
+        // Mengambil seluruh peserta aktif pada program dan tanggal pilihan
         $sql = "
             SELECT
                 p.id AS program_id,
                 p.nama_program,
-
+    
                 u.id AS peserta_id,
                 u.nama,
                 u.nisn,
-
+    
+                CAST(:tanggal AS date) AS tanggal,
+    
                 a.status::text AS status_absen,
-                a.tanggal,
                 a.waktu_masuk,
                 a.waktu_keluar,
                 a.keterangan
-
+    
             FROM mentor_program mp
-
+    
             JOIN program p
                 ON p.id = mp.program_id
-
+    
             JOIN peserta_program pp
                 ON pp.program_id = p.id
                 AND LOWER(pp.status) = 'aktif'
-
+    
             JOIN users u
                 ON u.id = pp.peserta_id
-
+                AND u.role = 'peserta'
+    
             LEFT JOIN absensi a
                 ON a.peserta_id = u.id
                 AND a.program_id = p.id
-                AND a.tanggal = :tanggal
-
+                AND a.tanggal = CAST(:tanggal_absensi AS date)
+    
             WHERE mp.mentor_id = :mentor_id
-
-            ORDER BY p.nama_program ASC, u.nama ASC
+              AND p.id = :program_id
+    
+            ORDER BY u.nama ASC
         ";
-
+    
         $stmt = $pdo->prepare($sql);
-
+    
         $stmt->execute([
             ':tanggal' => $tanggal,
-            ':mentor_id' => $mentorId
+            ':tanggal_absensi' => $tanggal,
+            ':mentor_id' => $mentorId,
+            ':program_id' => (int) $programId
         ]);
-
+    
         $hasil = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-
-        // Mengelompokkan peserta berdasarkan program
-        $programList = [];
-
+    
+        // Menyiapkan data peserta
+        $daftarPeserta = [];
+    
         $statistik = [
             'total_peserta' => 0,
             'hadir' => 0,
@@ -712,123 +834,101 @@ try {
             'alpha' => 0,
             'belum_ada' => 0
         ];
-
+    
         foreach ($hasil as $row) {
-
-            $programId = $row['program_id'];
-
-            if (!isset($programList[$programId])) {
-
-                $programList[$programId] = [
-                    'program_id' => (int) $programId,
-                    'nama_program' => $row['nama_program'],
-                    'peserta' => [],
-                    'total_peserta' => 0,
-                    'hadir' => 0,
-                    'izin' => 0,
-                    'sakit' => 0,
-                    'alpha' => 0,
-                    'belum_ada' => 0
-                ];
-
-            }
-
+    
             $statusAsli = strtolower(
                 $row['status_absen'] ?? ''
             );
-
+    
             $status = $statusAsli !== ''
                 ? ucfirst($statusAsli)
                 : 'Belum ada';
-
+    
             $jamMasuk = $row['waktu_masuk']
                 ? date('H:i', strtotime($row['waktu_masuk'])) . ' WIB'
                 : '-';
-
+    
             $jamKeluar = $row['waktu_keluar']
                 ? date('H:i', strtotime($row['waktu_keluar'])) . ' WIB'
                 : '-';
-
-
-            $programList[$programId]['peserta'][] = [
-
+    
+            $daftarPeserta[] = [
+    
                 'peserta_id' => (int) $row['peserta_id'],
-
+    
                 'nama' => $row['nama'],
-
+    
                 'nisn' => $row['nisn'] ?? '-',
-
-                'status' => $status,
-
+    
+                'tanggal' => $row['tanggal'],
+    
                 'jam_masuk' => $jamMasuk,
-
+    
                 'jam_keluar' => $jamKeluar,
-
+    
+                'status' => $status,
+    
                 'keterangan' => $row['keterangan'] ?? '-'
-
+    
             ];
-
-
-            $programList[$programId]['total_peserta']++;
-
+    
             $statistik['total_peserta']++;
-
-
+    
             if ($statusAsli === 'hadir') {
-
-                $programList[$programId]['hadir']++;
+    
                 $statistik['hadir']++;
-
+    
             } elseif ($statusAsli === 'izin') {
-
-                $programList[$programId]['izin']++;
+    
                 $statistik['izin']++;
-
+    
             } elseif ($statusAsli === 'sakit') {
-
-                $programList[$programId]['sakit']++;
+    
                 $statistik['sakit']++;
-
+    
             } elseif ($statusAsli === 'alpha') {
-
-                $programList[$programId]['alpha']++;
+    
                 $statistik['alpha']++;
-
+    
             } else {
-
-                $programList[$programId]['belum_ada']++;
+    
                 $statistik['belum_ada']++;
-
             }
-
         }
-
-
-        $dataProgram = array_values($programList);
-
-        $persentase = $statistik['total_peserta'] > 0
-            ? round(
-                ($statistik['hadir'] / $statistik['total_peserta']) * 100
-            )
-            : 0;
-
-
+    
+        // Data satu program saja
+        $dataProgram = [
+    
+            [
+                'program_id' => (int) $program['id'],
+    
+                'nama_program' => $program['nama_program'],
+    
+                'peserta' => $daftarPeserta
+    
+            ]
+    
+        ];
+    
         echo json_encode([
-
+    
             'success' => true,
-
+    
             'mentor' => $mentor ?: '-',
-
+    
+            'program_id' => (int) $program['id'],
+    
+            'nama_program' => $program['nama_program'],
+    
             'tanggal' => $tanggal,
-
+    
             'statistik' => $statistik,
-
-            'persentase_kehadiran' => $persentase,
-
+    
             'data' => $dataProgram
-
+    
         ], JSON_UNESCAPED_UNICODE);
-
+    
         exit;
     }
 

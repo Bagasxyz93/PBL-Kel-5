@@ -1614,8 +1614,9 @@ export function initMentorDailyReport() {
 }
 
 
+
 /* =========================================================
-   21. PEMILIHAN TANGGAL REKAP
+   21. PEMILIHAN PROGRAM DAN TANGGAL REKAP
 ========================================================= */
 
 function exportRekapDailyReport() {
@@ -1648,7 +1649,7 @@ function exportRekapDailyReport() {
                     </h2>
 
                     <p class="text-sm text-slate-500 mt-1">
-                        Pilih tanggal laporan yang ingin direkap.
+                        Pilih program dan tanggal laporan yang ingin direkap.
                     </p>
                 </div>
 
@@ -1661,6 +1662,22 @@ function exportRekapDailyReport() {
                 </button>
 
             </div>
+
+            <label
+                for="select-program-rekap"
+                class="block text-sm font-semibold text-slate-700 mb-2">
+                Pilih Program
+            </label>
+
+            <select
+                id="select-program-rekap"
+                class="w-full border border-slate-200 rounded-xl px-4 py-3
+                text-sm text-slate-700 outline-none mb-5
+                focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
+
+                <option value="">Memuat program...</option>
+
+            </select>
 
             <label
                 for="input-tanggal-rekap"
@@ -1678,7 +1695,7 @@ function exportRekapDailyReport() {
                 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100">
 
             <p class="text-xs text-slate-400 mt-2">
-                Kamu dapat memilih tanggal hari ini maupun tanggal sebelumnya.
+                Pilih program yang menjadi tanggung jawabmu dan tanggal laporan.
             </p>
 
             <div class="flex justify-end gap-3 mt-6">
@@ -1694,9 +1711,10 @@ function exportRekapDailyReport() {
                 <button
                     type="button"
                     id="btn-generate-rekap"
+                    disabled
                     class="px-5 py-2.5 rounded-xl bg-indigo-600
                     text-white text-sm font-bold hover:bg-indigo-700
-                    disabled:opacity-50">
+                    disabled:opacity-50 disabled:cursor-not-allowed">
                     Buat PDF
                 </button>
 
@@ -1709,6 +1727,10 @@ function exportRekapDailyReport() {
 
     const inputTanggal = document.getElementById(
         "input-tanggal-rekap"
+    );
+
+    const selectProgram = document.getElementById(
+        "select-program-rekap"
     );
 
     const btnGenerate = document.getElementById(
@@ -1735,9 +1757,100 @@ function exportRekapDailyReport() {
 
     });
 
+    // ==========================================
+    // MEMUAT PROGRAM MILIK MENTOR
+    // ==========================================
+
+    async function muatProgramMentor() {
+
+        try {
+
+            const response = await fetch(
+                `${API_REKAP_DAILY_REPORT}?tanggal=${encodeURIComponent(tanggalHariIni)}`,
+                {
+                    method: "GET",
+                    headers: getAuthHeaders()
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Gagal mengambil daftar program."
+                );
+            }
+
+            selectProgram.innerHTML = "";
+
+            if (!result.data || result.data.length === 0) {
+
+                const option = document.createElement("option");
+                option.value = "";
+                option.textContent = "Tidak ada program yang tersedia";
+
+                selectProgram.appendChild(option);
+
+                btnGenerate.disabled = true;
+
+                return;
+
+            }
+
+            const optionAwal = document.createElement("option");
+
+            optionAwal.value = "";
+            optionAwal.textContent = "-- Pilih Program --";
+
+            selectProgram.appendChild(optionAwal);
+
+            result.data.forEach((program) => {
+
+                const option = document.createElement("option");
+
+                option.value = program.program_id;
+                option.textContent = program.nama_program;
+
+                selectProgram.appendChild(option);
+
+            });
+
+            btnGenerate.disabled = false;
+
+        } catch (error) {
+
+            console.error("Gagal memuat program:", error);
+
+            selectProgram.innerHTML = `
+                <option value="">Gagal memuat program</option>
+            `;
+
+            btnGenerate.disabled = true;
+
+            alert(
+                error.message || "Gagal mengambil daftar program mentor."
+            );
+
+        }
+
+    }
+
+    // ==========================================
+    // GENERATE PDF BERDASARKAN PROGRAM TERPILIH
+    // ==========================================
+
     btnGenerate.addEventListener("click", async () => {
 
         const tanggal = inputTanggal.value;
+        const programId = selectProgram.value;
+
+        if (!programId) {
+
+            alert("Silakan pilih program terlebih dahulu.");
+
+            return;
+
+        }
 
         if (!tanggal) {
 
@@ -1765,21 +1878,38 @@ function exportRekapDailyReport() {
             if (!response.ok || !result.success) {
 
                 throw new Error(
-                    result.message ||
-                    "Gagal mengambil data rekap."
+                    result.message || "Gagal mengambil data rekap."
                 );
 
             }
 
             if (!result.data || result.data.length === 0) {
 
-                alert("Belum ada program yang dapat direkap.");
-
-                return;
+                throw new Error("Tidak ada data program yang dapat direkap.");
 
             }
 
-            buatPDFRekapDailyReport(result);
+            // Mengambil hanya program yang dipilih
+            const programTerpilih = result.data.find(
+                (program) =>
+                    String(program.program_id) === String(programId)
+            );
+
+            if (!programTerpilih) {
+
+                throw new Error(
+                    "Program tidak ditemukan atau bukan program tanggung jawabmu."
+                );
+
+            }
+
+            // PDF hanya menerima satu program
+            const hasilRekap = {
+                ...result,
+                data: [programTerpilih]
+            };
+
+            buatPDFRekapDailyReport(hasilRekap);
 
             tutupModal();
 
@@ -1795,13 +1925,18 @@ function exportRekapDailyReport() {
         } finally {
 
             if (btnGenerate.isConnected) {
+
                 btnGenerate.disabled = false;
                 btnGenerate.textContent = "Buat PDF";
+
             }
 
         }
 
     });
+
+    // Muat daftar program ketika modal dibuka
+    muatProgramMentor();
 
 }
 

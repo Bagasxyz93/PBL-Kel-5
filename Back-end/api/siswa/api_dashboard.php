@@ -87,35 +87,29 @@ try {
     $awalBulanBerikutnya = date('Y-m-01', strtotime('+1 month'));
 
     // =========================================
-    // STATISTIK ABSENSI
+    // STATISTIK ABSENSI MENGGUNAKAN FUNCTION
     // =========================================
-
+    
     $stmt = $db->prepare("
-        SELECT
-            COUNT(*) AS total_absensi,
-            COUNT(*) FILTER (
-                WHERE LOWER(status::text) = 'hadir'
-            ) AS total_hadir
-        FROM absensi
-        WHERE peserta_id = :id
-          AND tanggal >= :awal
-          AND tanggal < :akhir
+        SELECT *
+        FROM fn_statistik_absensi_peserta(
+            :id,
+            :awal,
+            :akhir
+        )
     ");
-
+    
     $stmt->execute([
         ':id' => $pesertaId,
         ':awal' => $awalBulan,
         ':akhir' => $awalBulanBerikutnya
     ]);
-
+    
     $absensi = $stmt->fetch(PDO::FETCH_ASSOC);
-
+    
     $totalAbsensi = (int) ($absensi['total_absensi'] ?? 0);
     $totalHadir = (int) ($absensi['total_hadir'] ?? 0);
-
-    $persentaseHadir = $totalAbsensi > 0
-        ? round(($totalHadir / $totalAbsensi) * 100)
-        : 0;
+    $persentaseHadir = (int) ($absensi['persentase_hadir'] ?? 0);
 
     // =========================================
     // STATISTIK IZIN
