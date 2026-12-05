@@ -188,17 +188,38 @@ try {
         'jam_keluar' => $absensiHariIni['jam_keluar'] ?? null
     ];
 
+    
     // ==============================
     // RIWAYAT ABSENSI
+    // SENIN - JUMAT
     // ==============================
 
     $queryRiwayat = "
+        WITH tanggal_kerja AS (
+            SELECT
+                pp.peserta_id,
+                pp.program_id,
+                gs.tanggal::date AS tanggal
+
+            FROM peserta_program pp
+
+            CROSS JOIN LATERAL generate_series(
+                pp.tanggal_daftar::timestamp,
+                (CAST(:tanggal_batas AS date) - 1)::timestamp,
+                INTERVAL '1 day'
+            ) AS gs(tanggal)
+
+            WHERE pp.peserta_id = :peserta_id
+              AND pp.status = 'Aktif'
+              AND pp.tanggal_daftar IS NOT NULL
+              AND EXTRACT(ISODOW FROM gs.tanggal) BETWEEN 1 AND 5
+        )
+
         SELECT
             a.id,
-            a.peserta_id,
-            a.program_id,
-            a.tanggal,
-            a.status,
+            tk.peserta_id,
+            tk.program_id,
+            tk.tanggal,
 
             u.nama AS nama_peserta,
 
@@ -212,24 +233,45 @@ try {
                 'HH24:MI'
             ) AS jam_keluar,
 
-            p.nama_program
+            p.nama_program,
 
-        FROM absensi a
+            CASE
+                WHEN pi.status::text = 'disetujui'
+                    THEN 'izin'
 
-        LEFT JOIN users u
-            ON u.id = a.peserta_id
+                WHEN a.id IS NULL
+                    THEN 'alpha'
 
-        LEFT JOIN program p
-            ON p.id = a.program_id
+                WHEN pi.status::text IN ('menunggu', 'ditolak')
+                     AND a.status::text = 'izin'
+                    THEN 'alpha'
 
-        WHERE a.peserta_id = :peserta_id
+                ELSE a.status::text
+            END AS status
 
-        ORDER BY a.tanggal DESC, a.id DESC
+        FROM tanggal_kerja tk
+
+        JOIN users u
+            ON u.id = tk.peserta_id
+
+        JOIN program p
+            ON p.id = tk.program_id
+
+        LEFT JOIN absensi a
+            ON a.peserta_id = tk.peserta_id
+            AND a.program_id = tk.program_id
+            AND a.tanggal = tk.tanggal
+
+        LEFT JOIN pengajuan_izin pi
+            ON pi.absensi_id = a.id
+
+        ORDER BY tk.tanggal DESC, p.nama_program ASC
     ";
 
     $stmtRiwayat = $db->prepare($queryRiwayat);
 
     $stmtRiwayat->execute([
+        ':tanggal_batas' => $tanggalHariIni,
         ':peserta_id' => $pesertaId
     ]);
 
