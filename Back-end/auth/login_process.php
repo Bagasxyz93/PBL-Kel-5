@@ -6,33 +6,29 @@ require_once __DIR__ . '/../config/tab_auth.php';
 
 $origins = (!empty($allowedOrigins) && is_array($allowedOrigins))
     ? $allowedOrigins
-    : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+    : ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://si-in.web.id'];
 
+$isAllowedOrigin = static function (string $url) use ($origins): bool {
+    return in_array($url, $origins, true) || (bool) preg_match('#^https://[a-zA-Z0-9-]+\.trycloudflare\.com$#', $url);
+};
 $frontendUrl = '';
-
-if (!empty($_SERVER['HTTP_ORIGIN'])) {
-    $origin = rtrim($_SERVER['HTTP_ORIGIN'], '/');
-    if (in_array($origin, $origins, true)) {
-        $frontendUrl = $origin;
-    }
+if (!empty($_SERVER['HTTP_ORIGIN']) && $isAllowedOrigin(rtrim($_SERVER['HTTP_ORIGIN'], '/'))) {
+    $frontendUrl = rtrim($_SERVER['HTTP_ORIGIN'], '/');
 }
-
 if ($frontendUrl === '' && !empty($_SERVER['HTTP_REFERER'])) {
-    $parsed = parse_url($_SERVER['HTTP_REFERER']);
-    if (!empty($parsed['scheme']) && !empty($parsed['host'])) {
-        $refererOrigin = $parsed['scheme'] . '://' . $parsed['host']
-            . (!empty($parsed['port']) ? ':' . $parsed['port'] : '');
-        if (in_array($refererOrigin, $origins, true)) {
-            $frontendUrl = $refererOrigin;
-        }
+    $u = parse_url($_SERVER['HTTP_REFERER']);
+    if (!empty($u['scheme']) && !empty($u['host'])) {
+        $ref = $u['scheme'] . '://' . $u['host'] . (!empty($u['port']) ? ':' . $u['port'] : '');
+        if ($isAllowedOrigin($ref)) $frontendUrl = $ref;
     }
 }
-
 if ($frontendUrl === '') {
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost:5173';
+    $fwdProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
+    $scheme = $fwdProto !== '' ? strtolower(trim(explode(',', $fwdProto)[0])) : ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http');
+    $fwdHost = $_SERVER['HTTP_X_FORWARDED_HOST'] ?? '';
+    $host = $fwdHost !== '' ? trim(explode(',', $fwdHost)[0]) : ($_SERVER['HTTP_HOST'] ?? 'localhost:5173');
     $fallbackUrl = $scheme . '://' . $host;
-    $frontendUrl = in_array($fallbackUrl, $origins, true) ? $fallbackUrl : $origins[0];
+    $frontendUrl = $isAllowedOrigin($fallbackUrl) ? $fallbackUrl : $origins[0];
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -6,11 +6,13 @@ $allowedOrigins = [
     'http://localhost',
     'http://127.0.0.1',
     'http://100.122.72.0',
+    'https://si-in.web.id',
 ];
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$isTryCloudflare = (bool) preg_match('#^https://[a-zA-Z0-9-]+\.trycloudflare\.com$#', $origin);
 
-if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
+if ($origin !== '' && (in_array($origin, $allowedOrigins, true) || $isTryCloudflare)) {
     header("Access-Control-Allow-Origin: {$origin}");
     header('Access-Control-Allow-Credentials: true');
     header('Vary: Origin');
